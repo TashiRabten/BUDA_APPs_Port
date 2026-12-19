@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Pontes - Dawa</title>
+<style>
+  :root { --fundo:#f4f6f8; --painel:#ffffff; --texto:#1c2430; --suave:#5b6675; --borda:#d3d9e0; --marca:#2f6fb3; --perigo:#b3392f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fundo:#12171d; --painel:#1b222b; --texto:#e6ebf1; --suave:#97a3b2; --borda:#2e3845; --marca:#6aa7e6; --perigo:#e57a70; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fundo); color:var(--texto); font:16px/1.45 system-ui, sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:20px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { margin:0 0 18px; color:var(--suave); font-size:14px; }
+  .cartao { background:var(--painel); border:1px solid var(--borda); border-radius:12px; padding:12px 14px; margin-bottom:10px; }
+  .linha { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .nome { font-weight:650; flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+  .url { flex:1 1 100%; color:var(--suave); font-size:12px; overflow-wrap:anywhere; }
+  button { font:inherit; font-size:14px; border:1px solid var(--borda); background:var(--painel); color:var(--texto);
+           border-radius:8px; padding:6px 12px; cursor:pointer; }
+  button.abrir { background:var(--marca); border-color:var(--marca); color:#fff; font-weight:650; }
+  button.tira { color:var(--perigo); }
+  input { font:inherit; font-size:15px; width:100%; margin:4px 0 10px; padding:8px 10px; border-radius:8px;
+          border:1px solid var(--borda); background:var(--fundo); color:var(--texto); }
+  label { font-size:13px; color:var(--suave); }
+  #erro { color:var(--perigo); font-size:14px; min-height:20px; margin:0 0 8px; }
+  .vazio { color:var(--suave); text-align:center; padding:18px 0; }
+  details { margin-top:22px; color:var(--suave); font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pontes</h1>
+  <p class="sub">Seus computadores. Escolha um para abrir a pagina do telefone dele. A lista fica so neste navegador e viaja ate a pagina aberta no endereco (#pontes=); nada e enviado a servidor.</p>
+
+  <div id="lista"></div>
+
+  <div class="cartao">
+    <label for="nome">Nome do computador</label>
+    <input id="nome" maxlength="40" placeholder="Ex.: Lenovo" autocomplete="off">
+    <label for="end">Endereco da pagina do telefone dele</label>
+    <input id="end" placeholder="https://computador.ts.net/t/chave/" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div id="erro" role="alert"></div>
+    <button id="add" class="abrir" type="button">Adicionar ponte</button>
+  </div>
+
+  <details>
+    <summary>Como funciona</summary>
+    <p>Cada computador tem sua pagina em https://host/t/chave/. Aqui voce guarda os enderecos; ao abrir um, a lista vai junto e a barra "Ponte" da pagina do telefone mostra todos os computadores para trocar sem voltar aqui. A chave do endereco e um segredo: nao compartilhe esta pagina com outras pessoas nem em outro aparelho que nao seja seu.</p>
+  </details>
+</main>
+<script>
+(function () {
+  'use strict';
+  var CHAVE = 'dawa-pontes';
+  var aqui = location.origin + location.pathname;
+  var lista = document.getElementById('lista');
+  var erro = document.getElementById('erro');
+
+  function boa(p) {
+    if (!p || typeof p.nome !== 'string' || typeof p.url !== 'string') return false;
+    var s = p.url.split('/');
+    return s.length === 6 && s[0] === 'https:' && s[1] === '' && s[2] !== '' && s[3] === 't'
+      && /^[0-9a-f]{64}$/.test(s[4]) && s[5] === '';
+  }
+  function ler() {
+    try {
+      var v = JSON.parse(localStorage.getItem(CHAVE) || '[]');
+      return Array.isArray(v) ? v.filter(boa) : [];
+    } catch (e) { return []; }
+  }
+  function gravar(v) { try { localStorage.setItem(CHAVE, JSON.stringify(v)); } catch (e) { erro.textContent = 'Este navegador nao deixou guardar a lista.'; } }
+  function normalizar(texto) {
+    var t = String(texto).trim();
+    if (!t) return '';
+    if (t.indexOf('://') < 0) t = 'https://' + t;
+    var u;
+    try { u = new URL(t); } catch (e) { return ''; }
+    if (u.protocol !== 'https:') return '';
+    var s = u.pathname.split('/');
+    if (s.length < 3 || s[1] !== 't') return '';
+    var url = 'https://' + u.host.toLowerCase() + '/t/' + s[2].toLowerCase() + '/';
+    return boa({ nome: 'x', url: url }) ? url : '';
+  }
+  function levar(destino) {
+    var carga = { hub: aqui, pontes: ler() };
+    location.href = destino + '#pontes=' + btoa(unescape(encodeURIComponent(JSON.stringify(carga))));
+  }
+
+  var h = location.hash;
+  if (h.indexOf('#pontes=') === 0) {
+    try {
+      var carga = JSON.parse(decodeURIComponent(escape(atob(h.slice(8)))));
+      if (carga && Array.isArray(carga.pontes)) {
+        var atual = ler();
+        carga.pontes.filter(boa).forEach(function (p) {
+          if (!atual.some(function (q) { return q.url === p.url; })) atual.push({ nome: p.nome.slice(0, 40), url: p.url });
+        });
+        gravar(atual);
+      }
+    } catch (e) { }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
+  }
+
+  function desenhar() {
+    var todas = ler();
+    lista.textContent = '';
+    if (!todas.length) {
+      var v = document.createElement('div');
+      v.className = 'vazio';
+      v.textContent = 'Nenhuma ponte ainda. Adicione a primeira abaixo.';
+      lista.appendChild(v);
+      return;
+    }
+    todas.forEach(function (p, i) {
+      var c = document.createElement('div'); c.className = 'cartao';
+      var l = document.createElement('div'); l.className = 'linha';
+      var n = document.createElement('span'); n.className = 'nome'; n.textContent = p.nome;
+      var a = document.createElement('button'); a.className = 'abrir'; a.type = 'button'; a.textContent = 'Abrir';
+      a.onclick = function () { levar(p.url); };
+      var r = document.createElement('button'); r.type = 'button'; r.textContent = 'Renomear';
+      r.onclick = function () {
+        var novo = window.prompt('Novo nome:', p.nome);
+        if (novo && novo.trim()) { var t = ler(); if (t[i]) { t[i].nome = novo.trim().slice(0, 40); gravar(t); desenhar(); } }
+      };
+      var x = document.createElement('button'); x.className = 'tira'; x.type = 'button'; x.textContent = 'Tirar';
+      x.onclick = function () {
+        if (window.confirm('Tirar "' + p.nome + '" da lista?')) { var t = ler(); t.splice(i, 1); gravar(t); desenhar(); }
+      };
+      var u = document.createElement('div'); u.className = 'url'; u.textContent = p.url;
+      l.appendChild(n); l.appendChild(a); l.appendChild(r); l.appendChild(x);
+      c.appendChild(l); c.appendChild(u);
+      lista.appendChild(c);
+    });
+  }
+
+  document.getElementById('add').onclick = function () {
+    erro.textContent = '';
+    var nome = document.getElementById('nome').value.trim();
+    var url = normalizar(document.getElementById('end').value);
+    if (!nome) { erro.textContent = 'Escreva um nome.'; return; }
+    if (!url) { erro.textContent = 'Esse nao parece o endereco de uma ponte. Ele tem o formato https://computador.ts.net/t/chave/'; return; }
+    var t = ler().filter(function (p) { return p.url !== url; });
+    t.push({ nome: nome.slice(0, 40), url: url });
+    gravar(t);
+    document.getElementById('nome').value = '';
+    document.getElementById('end').value = '';
+    desenhar();
+  };
+  desenhar();
+})();
+</script>
+</body>
+</html>
